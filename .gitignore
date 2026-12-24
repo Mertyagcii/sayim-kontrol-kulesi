@@ -1,0 +1,9 @@
+# Gerçek depo verisi ve yedekler repoya girmez
+*.csv
+*.xlsx
+*.xls
+sayim_*.json
+tablet_paketi_*.json
+Tam_Denetim_Izi*.json
+mapping_profile*.json
+node_modules/

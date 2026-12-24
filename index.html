@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sayım Kontrol Kulesi</title>
+<link rel="stylesheet" href="css/app.css">
+<meta name="theme-color" content="#10243e">
+</head>
+<body>
+<header id="top"></header>
+<main id="main">Yükleniyor…</main>
+<dialog id="modal"></dialog>
+<div id="toast" role="status"></div>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/wizard.js"></script>
+<script>
+if (location.protocol.startsWith('http')) document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest">');
+App.start();
+</script>
+</body>
+</html>

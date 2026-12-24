@@ -1,0 +1,114 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const C = require('../js/core.js');
+global.window = {};
+require('../js/sample.js');
+const SAMPLE = global.window.SampleData;
+
+const mk = (o) => Object.assign({ id: 'L1', location: 'A-1', sku: 'S', lot: 'L', expiry_date: '2027-01-01', unit_cost: 10, system_qty: 1000, pack_size: 10, unexpected: false, counts: [] }, o);
+let n = 0;
+const cnt = (level, qty, o) => Object.assign({ id: 'c' + ++n, level, qty, lot: 'L', expiry: '2027-01-01', user: 'u' + level, ts: n * 1000 }, o);
+const state = (l, m) => C.evaluate(l, m || []).state;
+
+test('örnek veri pre-flight temiz', () => {
+  const r = C.preflight(SAMPLE, {});
+  assert.deepStrictEqual(r.errors, []);
+  assert.strictEqual(r.lines.length, 28);
+  assert.strictEqual(r.stats.empty, 4);
+  assert.ok(r.stats.noPack >= 2);
+});
+
+test('mükerrer, geçersiz status ve sayı hatası', () => {
+  const row = { location: 'a', sku: 'x', status: 'AVAILABLE', system_qty: '5' };
+  assert.strictEqual(C.preflight([row, row]).errors.length, 1);
+  assert.strictEqual(C.preflight([row, row], { mergeDuplicates: true }).lines[0].system_qty, 10);
+  assert.strictEqual(C.preflight([Object.assign({}, row, { status: 'XYZ' })]).errors.length, 1);
+  assert.strictEqual(C.preflight([Object.assign({}, row, { system_qty: 'beş' })]).errors.length, 1);
+});
+
+test('sayı, tarih ve CSV okuma', () => {
+  assert.strictEqual(C.parseNum('1.250', 'tr'), 1250);
+  assert.strictEqual(C.parseNum('1.234,5', 'tr'), 1234.5);
+  assert.strictEqual(C.parseNum('1,234.5', 'en'), 1234.5);
+  assert.strictEqual(C.parseDate('31.12.2027'), '2027-12-31');
+  assert.strictEqual(C.parseDate(46752), '2027-12-31');
+  assert.strictEqual(C.parseDate('31.02.2027'), null);
+  assert.deepStrictEqual(C.parseCSV('a;b\r\n1;"x;""y"""\r\n'), [['a', 'b'], ['1', 'x;"y"']]);
+});
+
+test('palet/koli/adet çevrimi', () => {
+  assert.strictEqual(C.toBaseQty({ pallets: 2, cases: 3, loose: 5 }, 12, 40), 1001);
+  assert.throws(() => C.toBaseQty({ cases: 1 }, null, null));
+  assert.throws(() => C.toBaseQty({ pallets: 1 }, 12, null));
+});
+
+test('seviye 0/1/2 kararları', () => {
+  assert.strictEqual(state(mk({ counts: [cnt(1, 1000)] })), 'CLOSED_OK');
+  assert.strictEqual(state(mk({ counts: [cnt(1, 997)] })), 'RECOUNT');
+  assert.strictEqual(state(mk({ counts: [cnt(1, 900)] })), 'AUDIT');
+  assert.strictEqual(state(mk({ unit_cost: 5000, counts: [cnt(1, 999)] })), 'AUDIT');
+  assert.strictEqual(state(mk({ counts: [cnt(1, 1000, { lot: 'BASKA' })] })), 'AUDIT');
+});
+
+test('2. ve 3. sayım, onay', () => {
+  assert.strictEqual(state(mk({ counts: [cnt(1, 997), cnt(2, 1000)] })), 'CLOSED_OK');
+  assert.strictEqual(state(mk({ counts: [cnt(1, 997), cnt(2, 997)] })), 'VARIANCE');
+  assert.strictEqual(state(mk({ counts: [cnt(1, 997), cnt(2, 996)] })), 'AUDIT');
+  const l = mk({ counts: [cnt(1, 900), cnt(3, 950)], reason: 'SAYIM_HATASI' });
+  const e = C.evaluate(l, []);
+  assert.strictEqual(e.state, 'VARIANCE');
+  l.approval = { user: 'a', ts: 1, sig: C.approvalSig(e.last, e.expected) };
+  assert.strictEqual(state(l), 'CLOSED_ADJ');
+  assert.strictEqual(C.adjustmentRows([l], [])[0].adjust_qty, -50);
+  l.counts.push(cnt(3, 940));
+  assert.strictEqual(state(l), 'VARIANCE', 'yeni sayım onayı düşürür');
+});
+
+test('lot uyuşmazlığı iki düzeltme satırı üretir', () => {
+  const l = mk({ system_qty: 10, counts: [cnt(1, 10, { lot: 'Z' }), cnt(3, 10, { lot: 'Z' })], reason: 'LOT_SKT_FARKI' });
+  const e = C.evaluate(l, []);
+  l.approval = { user: 'a', ts: 1, sig: C.approvalSig(e.last, e.expected) };
+  assert.deepStrictEqual(C.adjustmentRows([l], []).map(r => [r.lot, r.adjust_qty]), [['L', -10], ['Z', 10]]);
+});
+
+test('cut-off hareketi yalnızca sayımdan önceyse netleştirir', () => {
+  const l = mk({ system_qty: 100, counts: [cnt(1, 80, { ts: 5000 })] });
+  assert.strictEqual(state(l, [{ lineId: 'L1', type: 'SEVK', qty: 20, ts: 4000 }]), 'CLOSED_OK');
+  assert.strictEqual(state(l, [{ lineId: 'L1', type: 'SEVK', qty: 20, ts: 6000 }]), 'AUDIT');
+});
+
+test('aynı kişi iki seviyeyi sayamaz', () => {
+  const l = mk({ counts: [cnt(1, 5, { user: 'Ayşe' })] });
+  assert.ok(!C.canCount(l, 'ayşe', 2));
+  assert.ok(C.canCount(l, 'Ali', 2));
+});
+
+test('kör paket bakiye taşımaz ve birleşir', () => {
+  const master = C.preflight(SAMPLE, {}).lines;
+  const blind = C.blindLines(master, [], {}, 'A');
+  assert.ok(blind.length && blind.every(l => l.system_qty === null && l.unit_cost === 0));
+  blind[0].counts.push(cnt(1, 960, { lot: 'L2401', expiry: '2027-03-15' }));
+  assert.strictEqual(state(blind[0]), 'COUNTED');
+  assert.strictEqual(C.mergeLines(master, blind).added, 1);
+  assert.strictEqual(C.mergeLines(master, blind).added, 0);
+  assert.strictEqual(state(master[0]), 'CLOSED_OK');
+});
+
+test('kapanış kilidi', () => {
+  const l = mk({ system_qty: 1, counts: [cnt(1, 1)] });
+  assert.ok(C.summarize([l], [], {}).exportReady);
+  assert.ok(!C.summarize([mk()], [], {}).exportReady);
+});
+
+test('denetim izi kurcalamayı yakalar; SHA-256 doğru', () => {
+  assert.strictEqual(C.sha256('abc'), require('crypto').createHash('sha256').update('abc').digest('hex'));
+  const a = C.chainEntry(null, 1, 'u', 'r', 'A', { q: 1 }), b = C.chainEntry(a, 2, 'u', 'r', 'B', null);
+  assert.ok(C.verifyChain([a, b]).ok);
+  a.data.q = 2;
+  assert.ok(!C.verifyChain([a, b]).ok);
+});
+
+test('CSV formül enjeksiyonu etkisizleşir', () => {
+  assert.strictEqual(C.csvCell('=1+1'), "'=1+1");
+  assert.strictEqual(C.csvCell(-5), '-5');
+});
