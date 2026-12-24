@@ -23,6 +23,7 @@
     const max = Math.max(1, ...top.map(x => Math.abs(x.netVal))), rmax = Math.max(1, ...r.reasons.map(x => x.lines));
     const misplaced = r.skus.filter(x => x.misplaced).map(x => x.sku), found = r.items.filter(x => x.kind === 'new').length;
     const todo = [
+      A.expiryNote(),
       A.previousNote(),
       s.open && `${s.open} satır henüz sayılmadı`,
       s.pendingRecount && `${s.pendingRecount} satır 2. sayım bekliyor`,
@@ -90,7 +91,7 @@
     const kv = A.S.kv, finish = !A.S.lines.some(l => !l.counts.length);
     if (!kv.cutoffAt) kv.cutoffAt = Date.now();
     const me = kv.users.counter || 'Ayşe';
-    const changed = C.simulate(A.S.lines, kv.movements, kv.settings, { finish, users: { 1: me, 2: me === 'Deniz' ? 'Ece' : 'Deniz', 3: kv.users.audit || 'Ceren' } });
+    const changed = C.simulate(A.S.lines, kv.movements, kv.settings, { finish, team: kv.team, users: { 1: me, 2: me === 'Deniz' ? 'Ece' : 'Deniz', 3: kv.users.audit || 'Ceren' } });
     await A.commit('TEST_RASTGELE_SAYIM', { lines: changed.length, finish }, changed);
     A.ui.role = 'admin'; A.ui.tab = 'summary'; A.ui.page = 0; A.ui.zone = ''; A.ui.q = ''; A.render(); window.scrollTo(0, 0);
     toast(finish ? 'Kalan sayım ve onaylar tamamlandı' : 'Rastgele sayım girildi; birkaç satır size bırakıldı');

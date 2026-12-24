@@ -30,7 +30,9 @@ function build(seed, today) {
   const lotNo = () => 'L' + pick(['24', '25', '26']) + pick(['A', 'B', 'C', 'K']) + String(Math.floor(between(100, 9999))).padStart(4, '0');
   const expiry = range => {
     if (!range[1]) return '';
-    const d = new Date(today); d.setMonth(d.getMonth() + Math.round(between(range[0], range[1]))); d.setDate(1 + Math.floor(rnd() * 28));
+    const roll = rnd(); // %3 tarihi geçmiş, %8 altı aydan az
+    const months = roll < 0.03 ? -between(1, 8) : roll < 0.11 ? between(1, 6) : Math.max(7, between(range[0], range[1]));
+    const d = new Date(today); d.setMonth(d.getMonth() + Math.round(months)); d.setDate(1 + Math.floor(rnd() * 28));
     return d.toISOString().slice(0, 10);
   };
 

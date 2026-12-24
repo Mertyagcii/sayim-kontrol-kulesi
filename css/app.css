@@ -68,3 +68,6 @@ td.w{width:40%;min-width:110px}
 @media print{header,.tabs,.noprint,#toast{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card,.kpi{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media (max-width:600px){.two{grid-template-columns:1fr}}
 .pn{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.kpi.pick{display:block;text-align:left;cursor:pointer;min-height:0}.kpi.pick.on{outline:3px solid var(--blue)}.kpi.pick:disabled{opacity:.7;cursor:default}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:30px;padding:0 4px 0 14px}.chip button{border:0;background:transparent;border-radius:30px;min-height:36px;padding:4px 10px}
+.team{margin:10px 0}.team button.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:700}

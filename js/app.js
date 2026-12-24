@@ -100,7 +100,7 @@ window.App = (function () {
     $('#top').innerHTML = `
       <div class="brand">Sayım Kontrol Kulesi<small>${esc(S.kv.sessionName)} · ${S.kv.blind ? 'Kör tablet' : S.kv.cutoffAt ? 'Cut-Off ' + time(S.kv.cutoffAt) : 'Cut-Off açık'}</small></div>
       <div class="roles">${roles.map(r => `<button data-act="role" data-role="${r}" class="${r === ui.role ? 'on' : ''}">${ROLES[r]}${S.kv.pins[r] ? ' 🔒' : ''}</button>`).join('')}</div>
-      <label class="who">Ad <input data-change="who" value="${esc(S.kv.users[ui.role] || '')}" placeholder="adınız" maxlength="40"></label>
+      <label class="who">Ad <input data-change="who" value="${esc(S.kv.users[ui.role] || '')}" placeholder="adınız" maxlength="40" list="teamList"><datalist id="teamList">${ui.role === 'counter' ? (S.kv.team || []).map(n => `<option value="${esc(n)}">`).join('') : ''}</datalist></label>
       <div class="tools">
         ${api.demoButton ? api.demoButton() : ''}
         ${S.kv.blind || ui.role === 'admin' ? `<button data-act="backup">${S.kv.blind ? 'Sonuçları İndir' : 'JSON Yedek İndir'}</button>` : ''}
@@ -135,6 +135,7 @@ window.App = (function () {
   changes.zone = el => { ui.zone = el.value; ui.page = 0; render(); };
   changes.q = el => { ui.q = el.value; ui.page = 0; render(); };
   changes.showDone = el => { ui.showDone = el.checked; ui.page = 0; render(); };
+  actions.iam = el => { S.kv.users.counter = el.dataset.name; ui.page = 0; Store.save({ kv: S.kv }); render(); };
   actions.page = el => { ui.page += Number(el.dataset.d); render(); };
 
   const safeToReplace = () => !S.lines.length || (S.log[0] && S.log[0].action === 'ORNEK_VERI_YUKLEME') || confirm('Bu cihazdaki GERÇEK sayım verisi silinip yerine test verisi yüklenecek. Yedek aldınız mı?');
@@ -152,6 +153,8 @@ window.App = (function () {
     toast('500 adreslik kozmetik deposu hazırlanıyor…');
     const r = C.preflight(window.Cosmetics(), {});
     const kv = Object.assign(freshKv(), { sessionName: 'Kozmetik Yıl Sonu Sayımı (TEST)', cutoffAt: Date.now(), users: { counter: 'Ayşe', lead: 'Burak', audit: 'Ceren', admin: 'Yönetici' } });
+    kv.team = ['Ayşe', 'Mehmet', 'Zeynep', 'Can', 'Elif', 'Deniz'];
+    Team.distribute(r.lines, kv.team);
     const log = [C.chainEntry(null, Date.now(), 'Sistem', 'admin', 'ORNEK_VERI_YUKLEME', r.stats)];
     await Store.replaceAll({ lines: r.lines, log, kv });
     await reload(); ui.role = 'admin';
@@ -180,6 +183,7 @@ window.App = (function () {
     return S.lines.map(l => ({ l, e: evaluate(l) })).filter(({ l, e }) => {
       if (e.level !== 1 && e.level !== 2) return false;
       if (l.assignedTo && C.trLower(l.assignedTo) !== C.trLower(me)) return false;
+      if (e.level === 1 && l.counter && C.trLower(l.counter).trim() !== C.trLower(me).trim()) return false;
       if ((l.blindPrevUsers || []).some(u => C.trLower(u) === C.trLower(me))) return false;
       return C.canCount(l, me, e.level);
     }).sort((a, b) => b.e.level - a.e.level || byLocation(a, b));
@@ -190,7 +194,8 @@ window.App = (function () {
     const tasks = filtered(counterTasks());
     const mine = S.lines.flatMap(l => l.counts.filter(c => C.trLower(c.user) === C.trLower(user())).map(c => ({ l, c }))).sort((a, b) => b.c.ts - a.c.ts);
     const p = paged(tasks, 30);
-    return `<div class="bar">${zoneSelect()}${searchBox()}<button class="primary" data-act="found">+ Yeni buluntu</button></div>
+    return `${(S.kv.team || []).length > 1 && !S.kv.blind ? `<div class="row wrap team">${S.kv.team.map(n => `<button data-act="iam" data-name="${esc(n)}" class="${C.trLower(n) === C.trLower(user()) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}
+      <div class="bar">${zoneSelect()}${searchBox()}<button class="primary" data-act="found">+ Yeni buluntu</button></div>
       <p class="muted">${tasks.length} görev · ${mine.length} kayıt girdiniz</p>
       <div class="tasks">${p.slice.map(({ l, e }) => `<button class="task ${e.level === 2 ? 'y' : ''}" data-act="count" data-id="${esc(l.id)}">
         <b>${esc(l.location)}</b><span>${l.sku ? esc(l.sku) : 'Boş raf kontrolü'}</span>${l.sku_name ? `<span class="pn">${esc(l.sku_name)}</span>` : ''}
@@ -307,6 +312,7 @@ window.App = (function () {
     const p = paged(items, 50);
     return `<div class="bar">${zoneSelect()}${searchBox()}<button data-act="movement">+ Cut-Off hareketi</button></div>
       <div class="zones">${shown.map(z => `<div class="card"><b>Zone ${esc(z.zone)}</b><div class="meter"><i style="width:${z.pct}%"></i></div><small>${z.done}/${z.total} satır tamam · %${Math.round(z.pct)}</small></div>`).join('')}</div>
+      ${api.teamCard ? api.teamCard() : ''}
       <div class="card"><h3>2. sayım ataması (${recounts.length})</h3>${recounts.map(({ l }) => `<div class="row between">
         <span><b>${esc(l.location)}</b> ${esc(l.sku || 'boş raf')} <small>1. sayan: ${esc((l.counts[0] || {}).user)}</small></span>
         <input data-change="assign" data-id="${esc(l.id)}" value="${esc(l.assignedTo || '')}" placeholder="sayımcı adı (boş = herkes)"></div>`).join('') || '<p class="muted">Bekleyen 2. sayım yok.</p>'}</div>

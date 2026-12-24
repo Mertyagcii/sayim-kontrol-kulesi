@@ -443,8 +443,15 @@ function simulate(lines, movements, settings, opts) {
   const rnd = opts.random || Math.random, users = opts.users, changed = new Set();
   let ts = opts.now || Date.now(), seq = 0;
   const pick = n => Math.floor(rnd() * n);
+  const team = opts.team || [];
+  const whoCounts = (l, level) => {
+    if (level === 1) return l.counter || users[1];
+    if (level !== 2) return users[level];
+    const free = team.filter(n => canCount(l, n, 2));
+    return free.length ? free[pick(free.length)] : users[2];
+  };
   const add = (l, level, qty, lot, expiry) => {
-    l.counts.push({ id: `T-${ts}-${++seq}`, level, user: users[level], ts: ts + seq, pallets: 0, cases: 0, loose: qty, casesPerPallet: null, packSize: l.pack_size,
+    l.counts.push({ id: `T-${ts}-${++seq}`, level, user: whoCounts(l, level), ts: ts + seq, pallets: 0, cases: 0, loose: qty, casesPerPallet: null, packSize: l.pack_size,
       qty, lot: qty ? lot : '', expiry: qty ? expiry : '', noLabel: false, emptyConfirmed: qty === 0, note: 'TEST' });
     delete l.approval; changed.add(l);
   };
@@ -475,7 +482,7 @@ function simulate(lines, movements, settings, opts) {
     open.filter(l => l.status === 'EMPTY').slice(0, share(1, 0.006)).forEach((empty, i) => {
       const src = stocked[pick(stocked.length)], id = `FND-TEST-${ts}-${i}`;
       const l = { id, count_id: id, zone: empty.zone, location: empty.location, sku: src.sku, sku_name: src.sku_name, lot: 'BULUNTU', expiry_date: '', uom: src.uom, pack_size: src.pack_size,
-        cases_per_pallet: src.cases_per_pallet, unit_cost: src.unit_cost, status: 'AVAILABLE', system_qty: 0, unexpected: true, counts: [] };
+        cases_per_pallet: src.cases_per_pallet, unit_cost: src.unit_cost, status: 'AVAILABLE', system_qty: 0, unexpected: true, counter: empty.counter, counts: [] };
       lines.push(l); add(l, 1, 1 + pick(20), l.lot, '');
     });
   }

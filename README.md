@@ -43,6 +43,11 @@ Cihazlar birbirini **otomatik görmez**. Dosyayla çalışılır:
 
 Aynı bölgenin paketini aynı anda iki tablete vermeyin; iki kayıt da saklanır ama sonuncusu geçerli olur.
 
+## Ekip ve SKT
+
+- **Ekip:** personel ekle → **Sayılmamış satırları eşit dağıt**. Sayımcı yalnızca kendi payını görür. Her kişi için ayrı tablet paketi indirilir.
+- **SKT Raporu:** tarihi geçmiş ve 6 aydan az kalan stok, adet ve tutarıyla; CSV alınır.
+
 ## Geçen yılla karşılaştırma
 
 Yönetici → **Geçen Yıl** → dosya seç. Excel/CSV’de sayılan tüm satırlar olmalı (`location, sku, system_qty, counted_qty`; isteğe bağlı `zone, unit_cost`). Bu yılın `Tam_Denetim_Izi.json` dosyasını saklayın; gelecek yıl doğrudan yüklenir.

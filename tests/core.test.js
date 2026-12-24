@@ -161,3 +161,30 @@ test('kozmetik test deposu: 500 adres, 500 SKU, pre-flight temiz, sayım kapanı
   C.simulate(r.lines, [], {}, { users, finish: true });
   assert.ok(C.summarize(r.lines, [], {}).exportReady);
 });
+
+test('SKT dilimleri ve raftaki tarih önceliği', () => {
+  const E = require('../js/expiry.js'), t = '2026-12-24';
+  assert.deepStrictEqual(['2026-12-23', '2026-12-24', '2027-03-24', '2027-03-25', '2027-07-01', '2028-01-01'].map(d => E.bucketOf(d, t)), ['expired', 'm3', 'm3', 'm6', 'm12', 'later']);
+  const l = mk({ system_qty: 10, expiry_date: '2028-01-01', counts: [cnt(1, 8, { expiry: '2026-01-01' })] });
+  const r = E.expiryReport([l, mk({ id: 'L2', expiry_date: '' })], [], {}, t);
+  assert.deepStrictEqual([r.buckets.expired.qty, r.buckets.expired.value, r.noDate, r.items.length], [8, 80, 1, 1]);
+});
+
+test('ekip: eşit dağıtım, aynı raf tek kişide, 2. sayım başkasına, kişi doğruluğu', () => {
+  const T = require('../js/team.js'), names = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const lines = C.preflight(require('../js/cosmetics.js')(2026, '2026-12-24'), {}).lines;
+  T.distribute(lines, names);
+  const load = names.map(n => lines.filter(l => l.counter === n).length);
+  assert.ok(Math.max(...load) - Math.min(...load) <= 3, load.join());
+  const owner = {};
+  lines.forEach(l => { assert.ok(!owner[l.location] || owner[l.location] === l.counter); owner[l.location] = l.counter; });
+  C.simulate(lines, [], {}, { team: names, users: { 1: 'X', 2: 'Y', 3: 'Z' }, finish: true });
+  assert.ok(lines.every(l => l.counts.filter(c => c.level === 2).every(c => c.user !== l.counter && names.includes(c.user))));
+  const s = T.stats(lines, [], {}, names).filter(r => names.includes(r.name));
+  assert.ok(s.every(r => r.first > 0 && r.done === r.assigned && r.accuracy <= 100));
+  const two = mk({ counts: [cnt(1, 997, { user: 'A' })] });
+  T.distributeRecounts([two], [], {}, ['A', 'B']);
+  assert.strictEqual(two.assignedTo, 'B');
+  two.counts.push(cnt(2, 1000, { user: 'B' }));
+  assert.strictEqual(T.stats([two], [], {}, ['A'])[0].wrong, 1);
+});
