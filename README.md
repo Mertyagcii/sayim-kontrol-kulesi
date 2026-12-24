@@ -2,6 +2,8 @@
 
 Yıl sonu tam stok sayımı için bağımsız, tarayıcıda çalışan uygulama. Sunucu, hesap ve internet gerekmez.
 
+**Canlı adres:** https://mertyagcii.github.io/sayim-kontrol-kulesi/ (veri sunucuya gitmez, her cihazın tarayıcısında kalır)
+
 ## Kurulum
 
 1. Depoyu indirin (GitHub → **Code → Download ZIP**) veya `git clone`.
