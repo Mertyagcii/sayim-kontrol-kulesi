@@ -125,3 +125,10 @@ test('rastgele sayım: farklar oluşur, ikinci tur her şeyi kapatır', () => {
     assert.ok(C.summarize(lines, [], {}).exportReady, 'tur ' + run);
   }
 });
+
+test('yanlış raf uyarısı yalnızca eksik ve fazla birbirini karşılıyorsa', () => {
+  const pair = (a, b) => C.report([mk({ system_qty: 100, counts: [cnt(1, a)] }), mk({ id: 'L2', location: 'A-2', system_qty: 100, counts: [cnt(1, b)] })], [], {}).skus[0].misplaced;
+  assert.ok(pair(88, 112));
+  assert.ok(!pair(99, 114));
+  assert.ok(!pair(90, 100));
+});

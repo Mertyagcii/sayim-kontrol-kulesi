@@ -411,10 +411,10 @@ function report(lines, movements, settings) {
     z.net = round(z.net + e.diff); z.netVal = round(z.netVal + e.diffValue); z.grossVal = round(z.grossVal + Math.abs(e.diffValue));
     zones.set(l.zone, z);
     if (l.sku) {
-      const s = skus.get(l.sku) || { sku: l.sku, system: 0, counted: 0, net: 0, netVal: 0, grossVal: 0, short: 0, over: 0, lot: false };
+      const s = skus.get(l.sku) || { sku: l.sku, system: 0, counted: 0, net: 0, netVal: 0, grossVal: 0, short: 0, over: 0, shortQty: 0, overQty: 0, lot: false };
       s.system = round(s.system + e.expected); s.counted = round(s.counted + e.last.qty);
       s.net = round(s.net + e.diff); s.netVal = round(s.netVal + e.diffValue); s.grossVal = round(s.grossVal + Math.abs(e.diffValue));
-      if (e.diff < -EPS) s.short++; if (e.diff > EPS) s.over++; if (e.mismatch) s.lot = true;
+      if (e.diff < -EPS) { s.short++; s.shortQty -= e.diff; } if (e.diff > EPS) { s.over++; s.overQty += e.diff; } if (e.mismatch) s.lot = true;
       skus.set(l.sku, s);
     }
     if (!matched) {
@@ -423,7 +423,7 @@ function report(lines, movements, settings) {
     }
   });
   const pct = (a, b) => b ? a / b * 100 : null;
-  const skuList = [...skus.values()].map(s => Object.assign(s, { misplaced: s.short > 0 && s.over > 0 }))
+  const skuList = [...skus.values()].map(s => Object.assign(s, { misplaced: Math.min(s.shortQty, s.overQty) > 0 && Math.min(s.shortQty, s.overQty) >= Math.max(s.shortQty, s.overQty) / 2 }))
     .sort((a, b) => b.grossVal - a.grossVal || Math.abs(b.net) - Math.abs(a.net));
   return {
     items, skus: skuList, zones: [...zones.values()].sort((a, b) => a.zone.localeCompare(b.zone)),
