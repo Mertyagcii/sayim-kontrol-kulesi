@@ -39,7 +39,7 @@
     <div class="bar">${A.zoneSelect()}${A.searchBox()}<select data-change="stateFilter"><option value="">Tüm durumlar</option>
       ${['OPEN', 'RECOUNT', 'AUDIT', 'VARIANCE', 'CLOSED_OK', 'CLOSED_ADJ'].map(k => `<option value="${k}" ${A.ui.state === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
     <div class="card scroll"><table><tr><th>Lokasyon</th><th>SKU</th><th>Lot</th><th>Stok durumu</th><th class="n">Sistem</th><th class="n">Sayım</th><th class="n">Fark</th><th>Sonuç</th></tr>
-      ${p.slice.map(({ l, e }) => `<tr><td>${esc(l.location)}</td><td>${esc(l.sku || 'boş')}${e.flags.includes('UNEXPECTED_FOUND') ? ' <span class="flag">YENİ</span>' : ''}${e.flags.includes('CUTOFF_MOVEMENT') ? ' <span class="flag">CUT-OFF</span>' : ''}</td>
+      ${p.slice.map(({ l, e }) => `<tr><td>${esc(l.location)}</td><td>${esc(l.sku || 'boş')}<small class="pn">${esc(l.sku_name)}</small>${e.flags.includes('UNEXPECTED_FOUND') ? ' <span class="flag">YENİ</span>' : ''}${e.flags.includes('CUTOFF_MOVEMENT') ? ' <span class="flag">CUT-OFF</span>' : ''}</td>
       <td>${esc(l.lot)}${e.mismatch ? ' <span class="flag">LOT_MISMATCH</span>' : ''}</td><td>${esc(l.status)}</td><td class="n">${num(e.expected)}</td><td class="n">${e.last ? num(e.last.qty) : '–'}</td>
       <td class="n">${e.diff == null ? '–' : num(e.diff)}</td><td>${badge(e.state)}</td></tr>`).join('')}</table>${p.nav}</div>
     ${S.kv.movements.length ? `<details class="card"><summary>Cut-Off hareket logu (${S.kv.movements.length})</summary><div class="scroll"><table><tr><th>Zaman</th><th>Tür</th><th>Kaynak</th><th>Hedef</th><th>SKU</th><th class="n">Miktar</th><th>Kullanıcı</th><th>Not</th></tr>
@@ -59,7 +59,7 @@
   /* ---------- Veri yükleme ---------- */
   A.tabs.import = () => {
     const locked = A.S.lines.some(l => l.counts.length);
-    return `<div class="bar"><button data-act="sample">Örnek Veri Yükle</button><button data-act="template">Boş CSV şablonu indir</button>
+    return `<div class="bar"><button data-act="sample">Örnek Veri Yükle</button><button data-act="cosmetics">Kozmetik testi (500 adres)</button><button data-act="template">Boş CSV şablonu indir</button>
       ${A.S.lines.length ? '<button class="danger" data-act="reset">Tüm sayımı sil</button>' : ''}</div>
     ${locked ? '<div class="card v y">Sayım kaydı var. Yeni snapshot yüklemek için önce yedek alıp “Tüm sayımı sil” kullanın.</div>' : `
     <label class="drop" id="drop">Excel / CSV dosyasını buraya sürükleyin veya seçmek için dokunun<input type="file" accept=".xlsx,.xls,.csv,.txt" data-change="file" hidden></label>`}

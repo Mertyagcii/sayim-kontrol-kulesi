@@ -110,7 +110,7 @@ window.App = (function () {
     if (!S.lines.length && !(ui.role === 'admin')) {
       main.innerHTML = `<div class="card empty"><h2>Henüz sayım verisi yok</h2>
         <p>Hemen denemek için örnek depoyu yükleyin ya da Yönetici rolünden Excel/CSV aktarın.</p>
-        <button class="primary" data-act="sample">Örnek Veri Yükle</button></div>`;
+        <button class="primary" data-act="sample">Örnek Veri Yükle</button> <button data-act="cosmetics">Kozmetik testi (500 adres)</button></div>`;
       return;
     }
     main.innerHTML = views[ui.role]();
@@ -137,7 +137,9 @@ window.App = (function () {
   changes.showDone = el => { ui.showDone = el.checked; ui.page = 0; render(); };
   actions.page = el => { ui.page += Number(el.dataset.d); render(); };
 
+  const safeToReplace = () => !S.lines.length || (S.log[0] && S.log[0].action === 'ORNEK_VERI_YUKLEME') || confirm('Bu cihazdaki GERÇEK sayım verisi silinip yerine test verisi yüklenecek. Yedek aldınız mı?');
   actions.sample = async () => {
+    if (!safeToReplace()) return;
     const r = C.preflight(window.SampleData, {});
     const kv = Object.assign(freshKv(), { cutoffAt: Date.now(), users: { counter: 'Ayşe', lead: 'Burak', audit: 'Ceren', admin: 'Yönetici' } });
     const log = [C.chainEntry(null, Date.now(), 'Sistem', 'admin', 'ORNEK_VERI_YUKLEME', r.stats)];
@@ -145,10 +147,22 @@ window.App = (function () {
     await reload(); render(); toast(`${r.lines.length} örnek satır yüklendi, Cut-Off kilitlendi`);
   };
 
+  actions.cosmetics = async () => {
+    if (!safeToReplace()) return;
+    toast('500 adreslik kozmetik deposu hazırlanıyor…');
+    const r = C.preflight(window.Cosmetics(), {});
+    const kv = Object.assign(freshKv(), { sessionName: 'Kozmetik Yıl Sonu Sayımı (TEST)', cutoffAt: Date.now(), users: { counter: 'Ayşe', lead: 'Burak', audit: 'Ceren', admin: 'Yönetici' } });
+    const log = [C.chainEntry(null, Date.now(), 'Sistem', 'admin', 'ORNEK_VERI_YUKLEME', r.stats)];
+    await Store.replaceAll({ lines: r.lines, log, kv });
+    await reload(); ui.role = 'admin';
+    await actions.simulate();
+    await actions.prevDemo();
+  };
+
   /* ---------- ortak liste ---------- */
   function filtered(items) {
     const q = C.normKey(ui.q);
-    return items.filter(x => (!ui.zone || x.l.zone === ui.zone) && (!q || C.normKey(x.l.location + x.l.sku + x.l.lot).includes(q) || C.normKey(x.l.location) === q));
+    return items.filter(x => (!ui.zone || x.l.zone === ui.zone) && (!q || C.normKey(x.l.location + x.l.sku + (x.l.sku_name || '') + x.l.lot).includes(q) || C.normKey(x.l.location) === q));
   }
   function paged(items, size) {
     const pages = Math.max(1, Math.ceil(items.length / size));
@@ -179,7 +193,7 @@ window.App = (function () {
     return `<div class="bar">${zoneSelect()}${searchBox()}<button class="primary" data-act="found">+ Yeni buluntu</button></div>
       <p class="muted">${tasks.length} görev · ${mine.length} kayıt girdiniz</p>
       <div class="tasks">${p.slice.map(({ l, e }) => `<button class="task ${e.level === 2 ? 'y' : ''}" data-act="count" data-id="${esc(l.id)}">
-        <b>${esc(l.location)}</b><span>${l.sku ? esc(l.sku) : 'Boş raf kontrolü'}</span>
+        <b>${esc(l.location)}</b><span>${l.sku ? esc(l.sku) : 'Boş raf kontrolü'}</span>${l.sku_name ? `<span class="pn">${esc(l.sku_name)}</span>` : ''}
         <small>Zone ${esc(l.zone)}${l.status !== 'EMPTY' ? ' · ' + esc(l.status) : ''}${e.level === 2 ? ' · 2. SAYIM' : ''}</small></button>`).join('') || '<div class="card empty">Bekleyen görev yok 👍</div>'}</div>${p.nav}
       ${mine.length ? `<details class="card"><summary>Son kayıtlarım (düzeltmek için dokunun)</summary>${mine.slice(0, 15).map(({ l, c }) =>
         `<button class="recent" data-act="recount" data-id="${esc(l.id)}" data-level="${c.level}">${esc(l.location)} · ${esc(l.sku || 'boş')} → <b>${num(c.qty)}</b> <small>${time(c.ts)}</small></button>`).join('')}</details>` : ''}`;
@@ -192,6 +206,7 @@ window.App = (function () {
     const others = S.lines.some(x => x.id !== l.id && x.location === l.location && x.status !== 'EMPTY');
     modal(`<form data-submit="count" data-id="${esc(l.id)}" data-level="${level}" novalidate>
       <h3>${esc(l.location)} · ${esc(l.sku || 'Boş raf kontrolü')}</h3>
+      ${l.sku_name ? `<p><b>${esc(l.sku_name)}</b></p>` : ''}
       <p class="muted">Zone ${esc(l.zone)} · ${esc(l.status)} · ${level}. sayım · birim ${esc(l.uom)}${pack ? ' · koli içi ' + num(pack) : ''}${sameSku && l.lot ? ' · beklenen lot kaydı: …' + esc(l.lot.slice(-3)) : ''}</p>
       ${l.sku ? `<div class="grid3">${inp('pallets', 'Tam palet', prev.pallets, !pack)}${inp('cases', 'Tam koli', prev.cases, !pack)}${inp('loose', 'Açık adet', prev.loose)}</div>
       ${pack ? `<label>Palet içi koli <input name="cpp" type="number" min="0" inputmode="numeric" value="${prev.casesPerPallet || l.cases_per_pallet || ''}"></label>` : '<p class="warn">Koli içi adet tanımsız: yalnızca açık adet girin.</p>'}
@@ -264,7 +279,7 @@ window.App = (function () {
       const near = S.lines.find(x => x.location === location), same = S.lines.find(x => x.sku === sku);
       const id = 'FND-' + uid();
       const rec = { id: uid(), level: 1, user: user(), ts: Date.now(), pallets: 0, cases: 0, loose: qty, qty, lot, expiry, emptyConfirmed: false, note: f.note.value.trim() };
-      const l = { id, count_id: id, zone: near ? near.zone : C.normCode(f.zone.value) || 'GENEL', location, sku, lot, expiry_date: expiry, uom: same ? same.uom : 'ADET',
+      const l = { id, count_id: id, zone: near ? near.zone : C.normCode(f.zone.value) || 'GENEL', location, sku, sku_name: same ? same.sku_name : '', lot, expiry_date: expiry, uom: same ? same.uom : 'ADET',
         pack_size: same ? same.pack_size : null, cases_per_pallet: same ? same.cases_per_pallet : null, unit_cost: same ? same.unit_cost : 0,
         status: 'AVAILABLE', system_qty: S.kv.blind ? null : 0, unexpected: true, counts: [rec], note: rec.note };
       S.lines.push(l);
@@ -348,7 +363,8 @@ window.App = (function () {
       `<tr><td>${c.level}.</td><td>${esc(c.user)}</td><td>${time(c.ts)}</td><td class="n">${num(c.qty)}</td><td>${esc(c.lot)} ${esc(c.expiry)}${c.noLabel ? ' (etiket yok)' : ''}</td><td>${esc(c.note)}</td></tr>`).join('');
     return `<div class="card v ${color}"><div class="row between"><div><b>${esc(l.location)}</b> · ${esc(l.sku || 'boş raf')} ${badge(e.state)} ${e.flags.filter(f => f !== 'NO_PACK').map(f => `<span class="flag">${f}</span>`).join(' ')}</div>
       <div class="n">Sistem <b>${num(e.expected)}</b> · Sayım <b>${num(e.last.qty)}</b> · Fark <b>${e.diff > 0 ? '+' : ''}${num(e.diff)}</b> (${money(e.diffValue)})</div></div>
-      <small>Sistem lot/SKT: ${esc(l.lot || '–')} ${esc(l.expiry_date || '')} · ${esc(l.status)}${e.expected !== l.system_qty ? ` · snapshot ${num(l.system_qty)}, cut-off hareketiyle netleşti` : ''}</small>
+      ${l.sku_name ? `<div>${esc(l.sku_name)}</div>` : ''}
+      <small>${l.unexpected ? 'Sistemde kayıt yok · bulunan lot/SKT' : 'Sistem lot/SKT'}: ${esc(l.lot || '–')} ${esc(l.expiry_date || '')} · ${esc(l.status)}${e.expected !== l.system_qty ? ` · snapshot ${num(l.system_qty)}, cut-off hareketiyle netleşti` : ''}</small>
       <div class="scroll"><table>${history}</table></div>
       <div class="row wrap"><select data-change="reason" data-id="${esc(l.id)}" ${e.state === 'CLOSED_ADJ' ? 'disabled' : ''}><option value="">Sebep kodu seçin…</option>${C.REASONS.map(r => `<option ${l.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <input class="grow" data-change="note" data-id="${esc(l.id)}" value="${esc(l.auditNote || '')}" placeholder="Audit notu">

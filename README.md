@@ -47,6 +47,10 @@ Aynı bölgenin paketini aynı anda iki tablete vermeyin; iki kayıt da saklanı
 
 Yönetici → **Geçen Yıl** → dosya seç. Excel/CSV’de sayılan tüm satırlar olmalı (`location, sku, system_qty, counted_qty`; isteğe bağlı `zone, unit_cost`). Bu yılın `Tam_Denetim_Izi.json` dosyasını saklayın; gelecek yıl doğrudan yüklenir.
 
+## Kozmetik test verisi
+
+**Kozmetik testi (500 adres)** düğmesi (Yönetici → Veri Yükleme) uydurma 500 adreslik depoyu yükler, rastgele sayar ve rastgele bir geçen yıl üretir. Kod: `js/cosmetics.js`.
+
 ## Karar kuralları
 
 - Sayım = sistem ve lot/SKT uyumlu → `CLOSED_OK`.

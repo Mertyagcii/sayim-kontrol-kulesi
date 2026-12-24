@@ -28,7 +28,7 @@
       s.pendingRecount && `${s.pendingRecount} satır 2. sayım bekliyor`,
       s.pendingAudit && `${s.pendingAudit} satır Audit sayımı bekliyor`,
       s.unapproved && `${s.unapproved} fark onay bekliyor`,
-      misplaced.length && `Yanlış raf olabilir: ${misplaced.join(', ')}`,
+      misplaced.length && `Yanlış raf olabilir: ${misplaced.slice(0, 8).join(', ')}${misplaced.length > 8 ? ` +${misplaced.length - 8}` : ''}`,
       found && `${found} kayıtsız ürün bulundu; sisteme giriş gerekli`
     ].filter(Boolean);
     return `<div class="card v ${s.exportReady ? 'g' : 'y'}"><h3>${esc(A.S.kv.sessionName)} · ${s.exportReady ? 'Kesin sonuç' : 'Geçici sonuç'}</h3>
@@ -61,20 +61,20 @@
       <button data-act="diffCsv">Excel’e aktar (CSV)</button></div>
     <div class="card scroll"><h3>Sistem ↔ Sayım karşılaştırması (${items.length} satır)</h3>
       <table><tr><th>Lokasyon</th><th>SKU</th><th>Tür</th><th class="n">Sistem</th><th class="n">1. sayım</th><th class="n">2.</th><th class="n">3.</th><th class="n">Fark</th><th class="n">Tutar</th><th>Sebep</th><th>Durum</th></tr>
-      ${p.slice.map(x => `<tr><td>${esc(x.l.location)}</td><td>${esc(x.l.sku || 'boş')}</td><td>${KINDS[x.kind] || ''}${x.kind === 'lot' ? ` <small>${esc(x.l.lot)} → ${esc(x.e.last.lot)}</small>` : ''}</td>
+      ${p.slice.map(x => `<tr><td>${esc(x.l.location)}</td><td>${esc(x.l.sku || 'boş')}<small class="pn">${esc(x.l.sku_name)}</small></td><td>${KINDS[x.kind] || ''}${x.kind === 'lot' ? ` <small>${esc(x.l.lot)} → ${esc(x.e.last.lot)}</small>` : ''}</td>
         <td class="n">${q(x.e.expected)}</td><td class="n">${q(x.c1)}</td><td class="n">${q(x.c2)}</td><td class="n">${q(x.c3)}</td>
         <td class="n ${x.e.diff < 0 ? 'minus' : x.e.diff > 0 ? 'plus' : ''}">${signed(x.e.diff)}</td><td class="n">${signed(x.e.diffValue, money)}</td><td>${x.l.reason ? esc(reasonName(x.l.reason)) : '–'}</td><td>${badge(x.e.state)}</td></tr>`).join('')}</table>${p.nav}</div>
-    <div class="card scroll"><h3>Malzeme bazında (tüm raflar toplamı)</h3>
+    <div class="card scroll"><h3>Malzeme bazında (tüm raflar toplamı)${skus.length > 100 ? ` · en yüksek 100 / ${skus.length}` : ''}</h3>
       <table><tr><th>SKU</th><th class="n">Sistem</th><th class="n">Sayım</th><th class="n">Net fark</th><th class="n">Net tutar</th><th class="n">Brüt tutar</th><th>Not</th></tr>
-      ${skus.map(x => `<tr><td>${esc(x.sku)}</td><td class="n">${num(x.system)}</td><td class="n">${num(x.counted)}</td><td class="n ${x.net < 0 ? 'minus' : x.net > 0 ? 'plus' : ''}">${signed(x.net)}</td>
+      ${skus.slice(0, 100).map(x => `<tr><td>${esc(x.sku)}</td><td class="n">${num(x.system)}</td><td class="n">${num(x.counted)}</td><td class="n ${x.net < 0 ? 'minus' : x.net > 0 ? 'plus' : ''}">${signed(x.net)}</td>
         <td class="n">${signed(x.netVal, money)}</td><td class="n">${money(x.grossVal)}</td><td>${[x.misplaced && 'yanlış raf olabilir', x.lot && 'lot/SKT farkı'].filter(Boolean).join(' · ')}</td></tr>`).join('')}</table></div>`;
   };
   A.changes.kind = el => { A.ui.kind = el.value; A.ui.page = 0; A.render(); };
   A.actions.print = () => window.print();
   A.actions.diffCsv = () => {
     const rows = build().items.filter(x => x.kind !== 'ok');
-    A.download('Sayim_Farklari.csv', C.toCSV([['Zone', 'Lokasyon', 'SKU', 'Lot', 'Tür', 'Sistem', '1. sayım', '2. sayım', '3. sayım', 'Fark', 'Tutar', 'Sebep'],
-      ...rows.map(x => [x.l.zone, x.l.location, x.l.sku, x.l.lot, KINDS[x.kind], x.e.expected, x.c1, x.c2, x.c3, x.e.diff, x.e.diffValue, x.l.reason || ''])]), 'text/csv');
+    A.download('Sayim_Farklari.csv', C.toCSV([['Zone', 'Lokasyon', 'SKU', 'Ürün', 'Lot', 'Tür', 'Sistem', '1. sayım', '2. sayım', '3. sayım', 'Fark', 'Tutar', 'Sebep'],
+      ...rows.map(x => [x.l.zone, x.l.location, x.l.sku, x.l.sku_name || '', x.l.lot, KINDS[x.kind], x.e.expected, x.c1, x.c2, x.c3, x.e.diff, x.e.diffValue, x.l.reason || ''])]), 'text/csv');
   };
 
   /* ---------- Test: yalnızca örnek veride ---------- */

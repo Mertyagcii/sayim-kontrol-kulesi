@@ -3,7 +3,7 @@
 'use strict';
 
 const FIELDS = ['count_id','zone','location','sku','lot','expiry_date','uom','pack_size','unit_cost','status','system_qty'];
-const OPTIONAL_FIELDS = ['cases_per_pallet'];
+const OPTIONAL_FIELDS = ['cases_per_pallet', 'sku_name'];
 const STATUSES = ['AVAILABLE','BLOCKED_SGS','VAS_WIP','RETURN_HOLD','DOCK_STAGING','RAW_PACK','EMPTY'];
 const REASONS = ['SAYIM_HATASI','YANLIS_RAF','LOT_SKT_FARKI','EKSIK_BARKOD_ETIKET','HASAR_BLOKE_SGS','BIRIM_DONUSUM_HATASI','CUTOFF_SEVK_CAKISMASI','TEDARIKCI_EKSIK_FAZLA','SISTEM_KAYIT_HATASI'];
 const MOVE_TYPES = ['SEVK','KABUL','TRANSFER'];
@@ -19,6 +19,7 @@ const ALIASES = {
   unit_cost:['unitcost','birimmaliyet','maliyet','birimfiyat','cost','price'],
   status:['status','statu','durum','stoktipi','stockstatus'],
   system_qty:['systemqty','sistemmiktari','sistemstok','bakiye','stokmiktari','miktar','qty','quantity','onhand'],
+  sku_name:['skuname','urunadi','malzemeadi','urunaciklamasi','aciklama','description','tanim'],
   cases_per_pallet:['casesperpallet','paletici','paleticikoli','kolipalet']
 };
 const DEFAULT_SETTINGS = { tolerancePct: 0.5, highUnitCost: 1000, highDiffValue: 5000 };
@@ -140,7 +141,7 @@ function preflight(records, opts) {
     if (sku && cost === null) warnings.push(`Satır ${row}: unit_cost boş, tutar 0 sayılacak`);
     const line = {
       count_id: txt('count_id') || 'CNT-' + String(i + 1).padStart(5, '0'),
-      zone: normCode(r.zone) || 'GENEL', location, sku, lot: normCode(r.lot), expiry_date: expiry,
+      zone: normCode(r.zone) || 'GENEL', location, sku, sku_name: txt('sku_name'), lot: normCode(r.lot), expiry_date: expiry,
       uom: normCode(r.uom) || 'ADET', pack_size: pack > 0 ? pack : null, cases_per_pallet: cpp > 0 ? cpp : null,
       unit_cost: cost || 0, status, system_qty: qty
     };
@@ -271,7 +272,7 @@ function summarize(lines, movements, settings, now) {
   const windowStart = now - 3600e3;
   const recent = times.filter(t => t >= windowStart);
   let speed = 0;
-  if (recent.length > 1) speed = recent.length / (Math.max(now - Math.min(...recent), 5 * 60e3) / 3600e3);
+  if (recent.length > 1) speed = recent.length / (Math.max(now - recent.reduce((a, t) => Math.min(a, t), now), 5 * 60e3) / 3600e3);
   const remaining = open + pendingRecount + pendingAudit;
   return {
     ev, zones: zoneList, locTotal, locDone, locPct: locTotal ? locDone / locTotal * 100 : 0, skuCounted: skus.size,
@@ -452,10 +453,10 @@ function simulate(lines, movements, settings, opts) {
     const deck = open.filter(l => l.status !== 'EMPTY');
     for (let i = deck.length - 1; i > 0; i--) { const j = pick(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     const plan = new Map();
-    const k = Math.max(1, Math.round(deck.length / 24));
     let at = 0;
     const take = (kind, n) => { for (let i = 0; i < n && at < deck.length; i++) plan.set(deck[at++], kind); };
-    take('lot', 2 * k); take('short', 3 * k); take('over', 2 * k); take('small', 3 * k); take('missing', k);
+    const share = (min, f) => Math.max(min, Math.round(deck.length * f));
+    take('lot', share(2, 0.015)); take('short', share(3, 0.04)); take('over', share(2, 0.02)); take('small', share(3, 0.03)); take('missing', share(1, 0.005));
     // aynı SKU iki rafta: birinden eksik, diğerinde fazla (yanlış raf senaryosu)
     const free = deck.slice(at), a = free.find(x => free.some(y => y !== x && y.sku === x.sku)), b = a && free.find(y => y !== a && y.sku === a.sku);
     if (b) { const n = Math.min(Math.floor(a.system_qty / 2), 12 + pick(36)); plan.set(a, -n); plan.set(b, n); }
@@ -470,13 +471,13 @@ function simulate(lines, movements, settings, opts) {
       else if (kind === 'lot') lot = (l.lot || 'LOT') + 'X';
       add(l, 1, qty, lot, l.expiry_date);
     });
-    const empty = open.find(l => l.status === 'EMPTY');
-    if (empty) {
-      const src = lines.find(l => l.sku), id = 'FND-TEST-' + ts;
-      const l = { id, count_id: id, zone: empty.zone, location: empty.location, sku: src.sku, lot: 'BULUNTU', expiry_date: '', uom: src.uom, pack_size: src.pack_size,
+    const stocked = lines.filter(l => l.sku && !l.unexpected);
+    open.filter(l => l.status === 'EMPTY').slice(0, share(1, 0.006)).forEach((empty, i) => {
+      const src = stocked[pick(stocked.length)], id = `FND-TEST-${ts}-${i}`;
+      const l = { id, count_id: id, zone: empty.zone, location: empty.location, sku: src.sku, sku_name: src.sku_name, lot: 'BULUNTU', expiry_date: '', uom: src.uom, pack_size: src.pack_size,
         cases_per_pallet: src.cases_per_pallet, unit_cost: src.unit_cost, status: 'AVAILABLE', system_qty: 0, unexpected: true, counts: [] };
       lines.push(l); add(l, 1, 1 + pick(20), l.lot, '');
-    }
+    });
   }
   const redo = (l, level) => {
     const prev = lastAt(l, level - 1) || l.counts[l.counts.length - 1];

@@ -1,7 +1,7 @@
 /* Çevrimdışı açılış: önce ağ, ağ yoksa önbellek. */
-const CACHE = 'skk-v3';
+const CACHE = 'skk-v5';
 const FILES = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'vendor/xlsx.full.min.js',
-  'js/core.js', 'js/sample.js', 'js/store.js', 'js/app.js', 'js/admin.js', 'js/wizard.js', 'js/report.js', 'js/compare.js'];
+  'js/core.js', 'js/sample.js', 'js/cosmetics.js', 'js/store.js', 'js/app.js', 'js/admin.js', 'js/wizard.js', 'js/report.js', 'js/compare.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

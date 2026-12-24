@@ -146,3 +146,18 @@ test('yıl karşılaştırması: özet rapordakiyle aynı, tablo okuma ve tekrar
   assert.strictEqual(Cmp.fromTable([['Lokasyon', 'SKU', 'Miktar']], () => 0).errors.length, 1);
   assert.deepStrictEqual(Cmp.repeats(Cmp.metrics(r.rows), Cmp.metrics(r.rows)), { skus: ['X'], locations: ['A-1'] });
 });
+
+test('kozmetik test deposu: 500 adres, 500 SKU, pre-flight temiz, sayım kapanır', () => {
+  const rows = require('../js/cosmetics.js')(2026, '2026-12-24');
+  const r = C.preflight(rows, {});
+  assert.deepStrictEqual(r.errors, []);
+  assert.strictEqual(new Set(r.lines.map(l => l.location)).size, 500);
+  assert.strictEqual(new Set(r.lines.filter(l => l.sku).map(l => l.sku)).size, 500);
+  assert.ok(r.lines.every(l => !l.sku || (l.sku_name && l.lot && l.pack_size)));
+  const users = { 1: 'A', 2: 'B', 3: 'C' };
+  C.simulate(r.lines, [], {}, { users });
+  const rep = C.report(r.lines, [], {});
+  assert.ok(rep.lineAccuracy > 80 && rep.lineAccuracy < 97, String(rep.lineAccuracy));
+  C.simulate(r.lines, [], {}, { users, finish: true });
+  assert.ok(C.summarize(r.lines, [], {}).exportReady);
+});
