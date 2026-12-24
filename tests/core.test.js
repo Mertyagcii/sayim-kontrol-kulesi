@@ -112,3 +112,16 @@ test('CSV formül enjeksiyonu etkisizleşir', () => {
   assert.strictEqual(C.csvCell('=1+1'), "'=1+1");
   assert.strictEqual(C.csvCell(-5), '-5');
 });
+
+test('rastgele sayım: farklar oluşur, ikinci tur her şeyi kapatır', () => {
+  for (let run = 0; run < 200; run++) {
+    const lines = C.preflight(SAMPLE, {}).lines, users = { 1: 'A', 2: 'B', 3: 'C' };
+    C.simulate(lines, [], {}, { users });
+    const first = C.summarize(lines, [], {}), r = C.report(lines, [], {});
+    assert.strictEqual(first.open, 0);
+    assert.ok(r.diffLines > 3 && r.lineAccuracy < 100);
+    assert.strictEqual(Math.round((r.shortVal + r.overVal) * 1000), Math.round(r.netVal * 1000));
+    C.simulate(lines, [], {}, { users, finish: true });
+    assert.ok(C.summarize(lines, [], {}).exportReady, 'tur ' + run);
+  }
+});

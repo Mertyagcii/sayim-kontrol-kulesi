@@ -389,7 +389,116 @@ function mergeLines(master, incoming) {
   return { changed, added, rejected };
 }
 
-const api = { FIELDS, OPTIONAL_FIELDS, STATUSES, REASONS, MOVE_TYPES, ADJ_FIELDS, DEFAULT_SETTINGS,
+/* Karşılaştırma ve yönetici özeti (yalnızca sayılan satırlar; son sayım esas) */
+function report(lines, movements, settings) {
+  const items = [], skus = new Map(), zones = new Map(), reasons = new Map(), locs = new Map();
+  let ok = 0, firstOk = 0, shortVal = 0, overVal = 0, sysVal = 0;
+  lines.forEach(l => {
+    const e = evaluate(l, movements, settings);
+    if (!e.last || e.expected === null) return;
+    const matched = Math.abs(e.diff) < EPS && !e.mismatch;
+    const kind = l.unexpected ? 'new' : e.mismatch ? 'lot' : e.diff < -EPS ? 'short' : e.diff > EPS ? 'over' : 'ok';
+    const c1 = lastAt(l, 1);
+    const by = lv => { const c = lastAt(l, lv); return c ? c.qty : null; };
+    items.push({ l, e, kind, c1: by(1), c2: by(2), c3: by(3) });
+    if (matched) ok++;
+    if (c1 && Math.abs(c1.qty - (l.system_qty + movementDelta(l, movements, c1.ts))) < EPS && !lotMismatch(l, c1)) firstOk++;
+    if (e.diffValue < 0) shortVal += e.diffValue; else overVal += e.diffValue;
+    sysVal += Math.abs(e.expected * l.unit_cost);
+    locs.set(l.location, (locs.has(l.location) ? locs.get(l.location) : true) && matched);
+    const z = zones.get(l.zone) || { zone: l.zone, counted: 0, ok: 0, net: 0, netVal: 0, grossVal: 0 };
+    z.counted++; if (matched) z.ok++;
+    z.net = round(z.net + e.diff); z.netVal = round(z.netVal + e.diffValue); z.grossVal = round(z.grossVal + Math.abs(e.diffValue));
+    zones.set(l.zone, z);
+    if (l.sku) {
+      const s = skus.get(l.sku) || { sku: l.sku, system: 0, counted: 0, net: 0, netVal: 0, grossVal: 0, short: 0, over: 0, lot: false };
+      s.system = round(s.system + e.expected); s.counted = round(s.counted + e.last.qty);
+      s.net = round(s.net + e.diff); s.netVal = round(s.netVal + e.diffValue); s.grossVal = round(s.grossVal + Math.abs(e.diffValue));
+      if (e.diff < -EPS) s.short++; if (e.diff > EPS) s.over++; if (e.mismatch) s.lot = true;
+      skus.set(l.sku, s);
+    }
+    if (!matched) {
+      const key = l.reason || 'SEBEP_GIRILMEDI', r = reasons.get(key) || { reason: key, lines: 0, grossVal: 0 };
+      r.lines++; r.grossVal = round(r.grossVal + Math.abs(e.diffValue)); reasons.set(key, r);
+    }
+  });
+  const pct = (a, b) => b ? a / b * 100 : null;
+  const skuList = [...skus.values()].map(s => Object.assign(s, { misplaced: s.short > 0 && s.over > 0 }))
+    .sort((a, b) => b.grossVal - a.grossVal || Math.abs(b.net) - Math.abs(a.net));
+  return {
+    items, skus: skuList, zones: [...zones.values()].sort((a, b) => a.zone.localeCompare(b.zone)),
+    reasons: [...reasons.values()].sort((a, b) => b.lines - a.lines || b.grossVal - a.grossVal),
+    total: lines.length, counted: items.length, diffLines: items.length - ok,
+    lineAccuracy: pct(ok, items.length), firstAccuracy: pct(firstOk, items.length),
+    locationAccuracy: pct([...locs.values()].filter(Boolean).length, locs.size),
+    skuAccuracy: pct(skuList.filter(s => !s.grossVal && !s.short && !s.over && !s.lot).length, skuList.length),
+    valueAccuracy: sysVal ? Math.max(0, 100 - (overVal - shortVal) / sysVal * 100) : null,
+    shortVal: round(shortVal), overVal: round(overVal), netVal: round(shortVal + overVal), sysVal: round(sysVal)
+  };
+}
+
+/* TEST: örnek veride sayım ekibini taklit eder. finish=true kalan her şeyi sonuçlandırır. */
+function simulate(lines, movements, settings, opts) {
+  const rnd = opts.random || Math.random, users = opts.users, changed = new Set();
+  let ts = opts.now || Date.now(), seq = 0;
+  const pick = n => Math.floor(rnd() * n);
+  const add = (l, level, qty, lot, expiry) => {
+    l.counts.push({ id: `T-${ts}-${++seq}`, level, user: users[level], ts: ts + seq, pallets: 0, cases: 0, loose: qty, casesPerPallet: null, packSize: l.pack_size,
+      qty, lot: qty ? lot : '', expiry: qty ? expiry : '', noLabel: false, emptyConfirmed: qty === 0, note: 'TEST' });
+    delete l.approval; changed.add(l);
+  };
+  const open = lines.filter(l => !l.counts.length);
+  if (open.length) {
+    const deck = open.filter(l => l.status !== 'EMPTY');
+    for (let i = deck.length - 1; i > 0; i--) { const j = pick(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    const plan = new Map();
+    const k = Math.max(1, Math.round(deck.length / 24));
+    let at = 0;
+    const take = (kind, n) => { for (let i = 0; i < n && at < deck.length; i++) plan.set(deck[at++], kind); };
+    take('lot', 2 * k); take('short', 3 * k); take('over', 2 * k); take('small', 3 * k); take('missing', k);
+    // aynı SKU iki rafta: birinden eksik, diğerinde fazla (yanlış raf senaryosu)
+    const free = deck.slice(at), a = free.find(x => free.some(y => y !== x && y.sku === x.sku)), b = a && free.find(y => y !== a && y.sku === a.sku);
+    if (b) { const n = Math.min(Math.floor(a.system_qty / 2), 12 + pick(36)); plan.set(a, -n); plan.set(b, n); }
+    open.forEach(l => {
+      const kind = plan.get(l), s = l.system_qty;
+      let qty = s, lot = l.lot;
+      if (typeof kind === 'number') qty = s + kind;
+      else if (kind === 'short') qty = Math.max(0, s - Math.max(1, Math.round(s * (0.02 + rnd() * 0.12))));
+      else if (kind === 'over') qty = s + Math.max(1, Math.round(s * (0.02 + rnd() * 0.08)));
+      else if (kind === 'small') qty = Math.max(0, s - Math.max(1, Math.floor(s * 0.004)));
+      else if (kind === 'missing') qty = 0;
+      else if (kind === 'lot') lot = (l.lot || 'LOT') + 'X';
+      add(l, 1, qty, lot, l.expiry_date);
+    });
+    const empty = open.find(l => l.status === 'EMPTY');
+    if (empty) {
+      const src = lines.find(l => l.sku), id = 'FND-TEST-' + ts;
+      const l = { id, count_id: id, zone: empty.zone, location: empty.location, sku: src.sku, lot: 'BULUNTU', expiry_date: '', uom: src.uom, pack_size: src.pack_size,
+        cases_per_pallet: src.cases_per_pallet, unit_cost: src.unit_cost, status: 'AVAILABLE', system_qty: 0, unexpected: true, counts: [] };
+      lines.push(l); add(l, 1, 1 + pick(20), l.lot, '');
+    }
+  }
+  const redo = (l, level) => {
+    const prev = lastAt(l, level - 1) || l.counts[l.counts.length - 1];
+    if (rnd() < 0.75) add(l, level, prev.qty, prev.lot, prev.expiry);
+    else add(l, level, round(l.system_qty + movementDelta(l, movements)), l.lot, l.expiry_date);
+  };
+  const where = state => lines.filter(l => evaluate(l, movements, settings).state === state);
+  where('RECOUNT').forEach(l => redo(l, 2));
+  const audit = where('AUDIT');
+  (opts.finish ? audit : audit.slice(0, Math.max(0, audit.length - 2))).forEach(l => redo(l, 3));
+  const variance = where('VARIANCE');
+  (opts.finish ? variance : variance.slice(0, Math.max(0, variance.length - 2))).forEach(l => {
+    const e = evaluate(l, movements, settings);
+    l.reason = l.reason || (l.unexpected ? 'SISTEM_KAYIT_HATASI' : e.mismatch ? 'LOT_SKT_FARKI'
+      : ['SAYIM_HATASI', 'YANLIS_RAF', 'HASAR_BLOKE_SGS', 'BIRIM_DONUSUM_HATASI', 'TEDARIKCI_EKSIK_FAZLA'][pick(5)]);
+    l.approval = { user: users[3], ts: ts + ++seq, sig: approvalSig(e.last, e.expected) };
+    changed.add(l);
+  });
+  return [...changed];
+}
+
+const api = { report, simulate, FIELDS, OPTIONAL_FIELDS, STATUSES, REASONS, MOVE_TYPES, ADJ_FIELDS, DEFAULT_SETTINGS,
   trLower, normKey, normCode, round, guessMapping, parseCSV, detectDecimal, parseNum, parseDate, dupKey, preflight, toBaseQty,
   movementDelta, lotMismatch, evaluate, approvalSig, canCount, emptyConfirmNeeded, summarize, adjustmentRows, toCSV, csvCell,
   sha256, chainEntry, verifyChain, blindLines, mergeLines };

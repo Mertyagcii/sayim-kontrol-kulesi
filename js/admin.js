@@ -4,7 +4,7 @@
   const { esc, num, money, time, badge, toast, $ } = A;
   let imp = null; // { name, headers, rows, map, decimal, merge, result }
 
-  const TABS = { dash: 'Kontrol Kulesi', import: 'Veri Yükleme', wizard: 'Entegrasyon Sihirbazı', close: 'Kapanış Paketi', settings: 'Ayarlar' };
+  const TABS = { dash: 'Kontrol Kulesi', summary: 'Yönetici Özeti', diff: 'Farklar & Karşılaştırma', import: 'Veri Yükleme', wizard: 'Entegrasyon Sihirbazı', close: 'Kapanış Paketi', settings: 'Ayarlar' };
   A.tabs = {};
   A.views.admin = () => {
     const tab = A.S.lines.length || ['import', 'wizard', 'settings'].includes(A.ui.tab) ? A.ui.tab : 'import';

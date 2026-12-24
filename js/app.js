@@ -102,6 +102,7 @@ window.App = (function () {
       <div class="roles">${roles.map(r => `<button data-act="role" data-role="${r}" class="${r === ui.role ? 'on' : ''}">${ROLES[r]}${S.kv.pins[r] ? ' 🔒' : ''}</button>`).join('')}</div>
       <label class="who">Ad <input data-change="who" value="${esc(S.kv.users[ui.role] || '')}" placeholder="adınız" maxlength="40"></label>
       <div class="tools">
+        ${api.demoButton ? api.demoButton() : ''}
         ${S.kv.blind || ui.role === 'admin' ? `<button data-act="backup">${S.kv.blind ? 'Sonuçları İndir' : 'JSON Yedek İndir'}</button>` : ''}
         ${S.kv.blind || ui.role === 'admin' || !S.lines.length ? '<label class="btn">Geri Yükle<input type="file" accept=".json" data-change="restore" hidden></label>' : ''}
       </div>`;
@@ -392,6 +393,7 @@ window.App = (function () {
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
   }
 
-  return { start, render, reload, commit, views, actions, changes, submits, ui, ROLES, $, esc, num, money, time, badge, toast, modal, closeModal, download, stamp,
+  const api = { start, render, reload, commit, views, actions, changes, submits, ui, ROLES, $, esc, num, money, time, badge, toast, modal, closeModal, download, stamp,
     backupObject, doBackup, evaluate, line, zones, user, uid, pinHash, paged, filtered, zoneSelect, searchBox, freshKv, get S() { return S; } };
+  return api;
 })();
