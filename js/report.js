@@ -23,6 +23,7 @@
     const max = Math.max(1, ...top.map(x => Math.abs(x.netVal))), rmax = Math.max(1, ...r.reasons.map(x => x.lines));
     const misplaced = r.skus.filter(x => x.misplaced).map(x => x.sku), found = r.items.filter(x => x.kind === 'new').length;
     const todo = [
+      A.previousNote(),
       s.open && `${s.open} satır henüz sayılmadı`,
       s.pendingRecount && `${s.pendingRecount} satır 2. sayım bekliyor`,
       s.pendingAudit && `${s.pendingAudit} satır Audit sayımı bekliyor`,

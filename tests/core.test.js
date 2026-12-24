@@ -132,3 +132,17 @@ test('yanlış raf uyarısı yalnızca eksik ve fazla birbirini karşılıyorsa'
   assert.ok(!pair(99, 114));
   assert.ok(!pair(90, 100));
 });
+
+test('yıl karşılaştırması: özet rapordakiyle aynı, tablo okuma ve tekrar eden fark', () => {
+  const Cmp = require('../js/compare.js');
+  const lines = C.preflight(SAMPLE, {}).lines;
+  C.simulate(lines, [], {}, { users: { 1: 'A', 2: 'B', 3: 'C' } });
+  const rep = C.report(lines, [], {}), m = Cmp.metrics(Cmp.fromReport(rep));
+  for (const k of ['lineAccuracy', 'locationAccuracy', 'skuAccuracy', 'valueAccuracy', 'netVal', 'shortVal', 'diffLines'])
+    assert.ok(Math.abs(m[k] - rep[k]) < 1e-6, k + ' ' + m[k] + ' ' + rep[k]);
+  const r = Cmp.fromTable([['Lokasyon', 'Malzeme Kodu', 'Sistem Stok', 'Sayım'], ['a-1', 'x', '1.250', '1.240']], () => 2);
+  assert.deepStrictEqual(r.errors, []);
+  assert.strictEqual(Cmp.metrics(r.rows).netVal, -20);
+  assert.strictEqual(Cmp.fromTable([['Lokasyon', 'SKU', 'Miktar']], () => 0).errors.length, 1);
+  assert.deepStrictEqual(Cmp.repeats(Cmp.metrics(r.rows), Cmp.metrics(r.rows)), { skus: ['X'], locations: ['A-1'] });
+});

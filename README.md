@@ -43,6 +43,10 @@ Cihazlar birbirini **otomatik görmez**. Dosyayla çalışılır:
 
 Aynı bölgenin paketini aynı anda iki tablete vermeyin; iki kayıt da saklanır ama sonuncusu geçerli olur.
 
+## Geçen yılla karşılaştırma
+
+Yönetici → **Geçen Yıl** → dosya seç. Excel/CSV’de sayılan tüm satırlar olmalı (`location, sku, system_qty, counted_qty`; isteğe bağlı `zone, unit_cost`). Bu yılın `Tam_Denetim_Izi.json` dosyasını saklayın; gelecek yıl doğrudan yüklenir.
+
 ## Karar kuralları
 
 - Sayım = sistem ve lot/SKT uyumlu → `CLOSED_OK`.

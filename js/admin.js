@@ -4,10 +4,10 @@
   const { esc, num, money, time, badge, toast, $ } = A;
   let imp = null; // { name, headers, rows, map, decimal, merge, result }
 
-  const TABS = { dash: 'Kontrol Kulesi', summary: 'Yönetici Özeti', diff: 'Farklar & Karşılaştırma', import: 'Veri Yükleme', wizard: 'Entegrasyon Sihirbazı', close: 'Kapanış Paketi', settings: 'Ayarlar' };
+  const TABS = { dash: 'Kontrol Kulesi', summary: 'Yönetici Özeti', diff: 'Farklar & Karşılaştırma', prev: 'Geçen Yıl', import: 'Veri Yükleme', wizard: 'Entegrasyon Sihirbazı', close: 'Kapanış Paketi', settings: 'Ayarlar' };
   A.tabs = {};
   A.views.admin = () => {
-    const tab = A.S.lines.length || ['import', 'wizard', 'settings'].includes(A.ui.tab) ? A.ui.tab : 'import';
+    const tab = A.S.lines.length || ['import', 'wizard', 'settings', 'prev'].includes(A.ui.tab) ? A.ui.tab : 'import';
     return `<nav class="tabs">${Object.entries(TABS).map(([k, v]) => `<button data-act="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${v}</button>`).join('')}</nav>${A.tabs[tab]()}`;
   };
   A.actions.tab = el => { A.ui.tab = el.dataset.tab; A.ui.page = 0; A.ui.q = ''; A.render(); };
@@ -78,7 +78,7 @@
       ${[['Hatalar', r.errors], ['Uyarılar', r.warnings]].filter(x => x[1].length).map(([t, l]) => `<details ${t === 'Hatalar' ? 'open' : ''}><summary>${t}</summary><ul>${l.slice(0, 100).map(m => `<li>${esc(m)}</li>`).join('')}${l.length > 100 ? `<li>… ${l.length - 100} tane daha</li>` : ''}</ul></details>`).join('')}
       ${r.errors.length ? '<p>Hatalar düzeltilmeden yükleme yapılmaz.</p>' : `<p>İlk satır kontrolü: <code>${esc(C.FIELDS.map(f => r.lines[0][f]).join(' | '))}</code></p><button class="primary" data-act="doImport">${r.stats.lines} satırı yükle</button>`}</div>` : ''}`;
   }
-  async function readFile(file) {
+  A.readTable = async file => {
     const buf = await file.arrayBuffer();
     let table;
     if (/\.(xlsx|xls)$/i.test(file.name)) {
@@ -90,6 +90,10 @@
       catch (e) { text = new TextDecoder('windows-1254').decode(buf); }
       table = C.parseCSV(text);
     }
+    return table;
+  };
+  async function readFile(file) {
+    const table = await A.readTable(file);
     if (table.length < 2) throw new Error('Dosyada başlık ve en az bir veri satırı olmalı');
     const headers = table[0].map(h => String(h).trim());
     const rows = table.slice(1).map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] === undefined ? '' : r[i]])));
@@ -117,7 +121,7 @@
   };
   A.actions.doImport = async () => {
     if (A.S.lines.length && !confirm('Mevcut snapshot silinip yenisi yüklenecek. Devam?')) return;
-    const kv = Object.assign(A.freshKv(), { pins: A.S.kv.pins, users: A.S.kv.users, settings: A.S.kv.settings, wizard: A.S.kv.wizard });
+    const kv = Object.assign(A.freshKv(), { pins: A.S.kv.pins, users: A.S.kv.users, settings: A.S.kv.settings, wizard: A.S.kv.wizard, previous: A.S.kv.previous });
     const log = [C.chainEntry(null, Date.now(), A.user() || 'Yönetici', 'admin', 'SNAPSHOT_YUKLEME', { file: imp.name, stats: imp.result.stats })];
     await Store.replaceAll({ lines: imp.result.lines, log, kv });
     imp = null; await A.reload(); A.ui.tab = 'dash'; A.render(); toast('Snapshot yüklendi. Sayımı başlatmak için Cut-Off kilitleyin.');
@@ -128,7 +132,7 @@
   };
   A.actions.reset = async () => {
     if (!confirm('Bu cihazdaki tüm sayım verisi silinecek. Yedek aldınız mı?')) return;
-    const kv = Object.assign(A.freshKv(), { pins: A.S.kv.pins, users: A.S.kv.users, settings: A.S.kv.settings, wizard: A.S.kv.wizard });
+    const kv = Object.assign(A.freshKv(), { pins: A.S.kv.pins, users: A.S.kv.users, settings: A.S.kv.settings, wizard: A.S.kv.wizard, previous: A.S.kv.previous });
     await Store.replaceAll({ lines: [], log: [], kv }); await A.reload(); A.ui.tab = 'import'; A.render();
   };
 
